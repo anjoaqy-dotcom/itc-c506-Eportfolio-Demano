@@ -1,7 +1,26 @@
 {
   "prelim": {
-    "labs": [],
-    "assignments": [],
+    "labs": [
+      {
+        "id": "test-a",
+        "title": "TEST LAB ALPHA",
+        "description": "First test activity",
+        "meta": "Week 1"
+      },
+      {
+        "id": "test-b",
+        "title": "TEST LAB BETA",
+        "description": "Second test activity",
+        "meta": "Week 2"
+      }
+    ],
+    "assignments": [
+      {
+        "id": "test-q",
+        "title": "TEST QUIZ ONE",
+        "meta": "Week 3"
+      }
+    ],
     "projects": []
   },
   "midterm": {
