@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent, FormEvent } from "react";
 import { cn } from "@/lib/utils";
+import { formatAddedDate, todayIsoDate } from "@/lib/date";
 
 type TermKey = "prelim" | "midterm" | "finals";
 type CategoryKey = "labs" | "assignments" | "projects";
@@ -10,8 +11,7 @@ type CategoryKey = "labs" | "assignments" | "projects";
 type AdminActivity = {
   id?: string;
   title: string;
-  description?: string;
-  meta?: string;
+  dateAdded?: string;
   image?: string;
   alt?: string;
 };
@@ -31,8 +31,7 @@ type EditorState = {
   category: CategoryKey;
   index: number | null;
   title: string;
-  description: string;
-  meta: string;
+  dateAdded: string;
   image: string;
   alt: string;
 };
@@ -86,8 +85,6 @@ const labelClass =
   "block text-[0.68rem] font-medium uppercase tracking-[0.16em] text-muted";
 const inputClass =
   "mt-1.5 h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-ink/40";
-const areaClass =
-  "mt-1.5 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm leading-relaxed text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-ink/40";
 const smallButtonClass =
   "inline-flex h-8 items-center justify-center rounded-full border border-line bg-paper px-3 text-xs font-medium text-ink transition-colors hover:border-ink/30 disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -300,8 +297,7 @@ export function AdminActivities() {
       category,
       index: null,
       title: "",
-      description: "",
-      meta: "",
+      dateAdded: todayIsoDate(),
       image: "",
       alt: "",
     });
@@ -320,8 +316,7 @@ export function AdminActivities() {
       category,
       index,
       title: item.title,
-      description: item.description ?? "",
-      meta: item.meta ?? "",
+      dateAdded: item.dateAdded ?? todayIsoDate(),
       image: item.image ?? "",
       alt: item.alt ?? "",
     });
@@ -348,13 +343,10 @@ export function AdminActivities() {
           ? data[editor.term][editor.category][editor.index]?.id ?? newId()
           : newId(),
       title,
+      dateAdded: editor.dateAdded || todayIsoDate(),
     };
-    const description = editor.description.trim();
-    const meta = editor.meta.trim();
     const image = editor.image.trim();
     const alt = editor.alt.trim();
-    if (description) item.description = description;
-    if (meta) item.meta = meta;
     if (image) item.image = image;
     if (alt) item.alt = alt;
 
@@ -682,12 +674,9 @@ export function AdminActivities() {
                         <p className="text-sm font-semibold tracking-tight text-ink">
                           {item.title}
                         </p>
-                        {item.meta && (
-                          <p className="mt-0.5 text-xs text-muted">{item.meta}</p>
-                        )}
-                        {item.description && (
-                          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted">
-                            {item.description}
+                        {formatAddedDate(item.dateAdded) && (
+                          <p className="mt-0.5 text-xs text-muted">
+                            Added {formatAddedDate(item.dateAdded)}
                           </p>
                         )}
                       </div>
@@ -774,35 +763,13 @@ export function AdminActivities() {
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label htmlFor="activity-meta" className={labelClass}>
-                        Week or Date (optional)
-                      </label>
-                      <input
-                        id="activity-meta"
-                        value={editing.meta}
-                        onChange={(event) =>
-                          setEditor({ ...editing, meta: event.target.value })
-                        }
-                        maxLength={120}
-                        placeholder="e.g. Week 2"
-                        className={inputClass}
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label htmlFor="activity-description" className={labelClass}>
-                        Description (optional)
-                      </label>
-                      <textarea
-                        id="activity-description"
-                        value={editing.description}
-                        onChange={(event) =>
-                          setEditor({ ...editing, description: event.target.value })
-                        }
-                        rows={3}
-                        maxLength={4000}
-                        placeholder="What did you do and what did you learn?"
-                        className={areaClass}
-                      />
+                      <span className={labelClass}>Date Added</span>
+                      <p className="mt-1.5 text-sm text-ink">
+                        {formatAddedDate(editing.dateAdded) ?? editing.dateAdded}
+                        <span className="ml-2 text-xs text-muted">
+                          set automatically
+                        </span>
+                      </p>
                     </div>
                   </div>
 

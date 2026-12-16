@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
+import { todayIsoDate } from "@/lib/date";
 import {
   getRepoConfig,
   githubErrorMessage,
@@ -24,8 +25,7 @@ type CategoryKey = (typeof CATEGORY_KEYS)[number];
 type SanitizedActivity = {
   id: string;
   title: string;
-  description?: string;
-  meta?: string;
+  dateAdded: string;
   image?: string;
   alt?: string;
 };
@@ -92,17 +92,18 @@ function normalizeActivities(
           }
         }
 
+        const rawDateAdded = trimmedString(record.dateAdded, 20);
+        const dateAdded = /^\d{4}-\d{2}-\d{2}$/.test(rawDateAdded)
+          ? rawDateAdded
+          : todayIsoDate();
         const item: SanitizedActivity = {
           id:
             trimmedString(record.id, 80) ||
             `${term}-${category}-${Date.now()}-${items.length}`,
           title,
+          dateAdded,
         };
-        const description = trimmedString(record.description, 4000);
-        const meta = trimmedString(record.meta, 120);
         const alt = trimmedString(record.alt, 300);
-        if (description) item.description = description;
-        if (meta) item.meta = meta;
         if (image) item.image = image;
         if (alt) item.alt = alt;
         items.push(item);

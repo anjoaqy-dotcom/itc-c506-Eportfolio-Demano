@@ -1,5 +1,6 @@
 import Image from "next/image";
 import type { ActivityItem } from "@/content/academic";
+import { formatAddedDate } from "@/lib/date";
 
 type ActivityCardProps = {
   item: ActivityItem;
@@ -7,6 +8,8 @@ type ActivityCardProps = {
 };
 
 export function ActivityCard({ item, label }: ActivityCardProps) {
+  const dateAdded = formatAddedDate(item.dateAdded);
+
   return (
     <article className="group flex h-full flex-col rounded-2xl border border-line bg-surface p-6 transition-all duration-300 hover:-translate-y-0.5 hover:border-ink/20 hover:shadow-[0_16px_36px_-26px_rgba(0,0,0,0.25)]">
       {item.image && (
@@ -20,22 +23,21 @@ export function ActivityCard({ item, label }: ActivityCardProps) {
           />
         </div>
       )}
-      {(label || item.meta) && (
+      {(label || dateAdded) && (
         <div className="flex items-center justify-between gap-3">
           {label && (
             <span className="text-[0.65rem] font-medium uppercase tracking-[0.16em] text-muted">
               {label}
             </span>
           )}
-          {item.meta && <span className="text-xs text-muted">{item.meta}</span>}
+          {dateAdded && (
+            <span className="text-xs text-muted">Added {dateAdded}</span>
+          )}
         </div>
       )}
       <h3 className="mt-3 text-lg font-semibold tracking-tight text-ink">
         {item.title}
       </h3>
-      {item.description && (
-        <p className="mt-2 text-sm leading-relaxed text-muted">{item.description}</p>
-      )}
     </article>
   );
 }
