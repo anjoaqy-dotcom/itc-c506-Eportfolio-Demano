@@ -1,29 +1,6 @@
 {
   "prelim": {
-    "labs": [
-      {
-        "id": "prelim-labs-1797436791188-0",
-        "title": "DOC ATTACHMENT TEST",
-        "dateAdded": "2026-12-16",
-        "files": [
-          {
-            "name": "test-brief.docx",
-            "path": "/uploads/activities/test-brief.docx",
-            "url": "https://raw.githubusercontent.com/anjoaqy-dotcom/itc-c506-Eportfolio-Demano/main/public/uploads/activities/test-brief.docx?v=a509857"
-          },
-          {
-            "name": "test-notes.txt",
-            "path": "/uploads/activities/test-notes.txt",
-            "url": "https://raw.githubusercontent.com/anjoaqy-dotcom/itc-c506-Eportfolio-Demano/main/public/uploads/activities/test-notes.txt?v=e9f8a62"
-          },
-          {
-            "name": "test-sheet.pdf",
-            "path": "/uploads/activities/test-sheet.pdf",
-            "url": "https://raw.githubusercontent.com/anjoaqy-dotcom/itc-c506-Eportfolio-Demano/main/public/uploads/activities/test-sheet.pdf?v=bb7d3cd"
-          }
-        ]
-      }
-    ],
+    "labs": [],
     "assignments": [],
     "projects": []
   },
