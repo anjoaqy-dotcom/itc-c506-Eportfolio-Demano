@@ -5,6 +5,7 @@ import {
   githubErrorMessage,
   githubFetch,
   isAuthorized,
+  isSafeDocumentName,
   isSafeImageName,
   missingConfigMessage,
 } from "@/lib/github";
@@ -17,10 +18,17 @@ const TERM_KEYS = ["prelim", "midterm", "finals"] as const;
 const CATEGORY_KEYS = ["labs", "assignments", "projects"] as const;
 const MAX_ITEMS_PER_CATEGORY = 200;
 const MAX_TOTAL_ITEMS = 500;
+const MAX_FILES_PER_ITEM = 20;
 const IMAGE_PATH_PATTERN = /^\/uploads\/activities\/([^/]+)$/;
 
 type TermKey = (typeof TERM_KEYS)[number];
 type CategoryKey = (typeof CATEGORY_KEYS)[number];
+
+type SanitizedFile = {
+  name: string;
+  path: string;
+  url?: string;
+};
 
 type SanitizedActivity = {
   id: string;
@@ -28,6 +36,7 @@ type SanitizedActivity = {
   dateAdded: string;
   image?: string;
   alt?: string;
+  files?: SanitizedFile[];
 };
 
 type SanitizedActivities = Record<TermKey, Record<CategoryKey, SanitizedActivity[]>>;
@@ -92,6 +101,43 @@ function normalizeActivities(
           }
         }
 
+        const rawFiles = record.files;
+        const files: SanitizedFile[] = [];
+        if (rawFiles !== undefined) {
+          if (!Array.isArray(rawFiles)) {
+            return { error: "Attached files must be a list of documents." };
+          }
+          if (rawFiles.length > MAX_FILES_PER_ITEM) {
+            return { error: "Too many files attached to one item." };
+          }
+          for (const rawFile of rawFiles) {
+            if (typeof rawFile !== "object" || rawFile === null) {
+              return { error: "Each attached file must be an object." };
+            }
+            const fileRecord = rawFile as Record<string, unknown>;
+            const filePath = trimmedString(fileRecord.path, 300);
+            const match = IMAGE_PATH_PATTERN.exec(filePath);
+            if (!match || !isSafeDocumentName(match[1])) {
+              return {
+                error:
+                  "Attached files must point to uploaded documents in /uploads/activities/.",
+              };
+            }
+            const file: SanitizedFile = {
+              name: match[1],
+              path: `/uploads/activities/${match[1]}`,
+            };
+            const fileUrl = trimmedString(fileRecord.url, 500);
+            if (
+              fileUrl &&
+              fileUrl.startsWith("https://raw.githubusercontent.com/")
+            ) {
+              file.url = fileUrl;
+            }
+            files.push(file);
+          }
+        }
+
         const rawDateAdded = trimmedString(record.dateAdded, 20);
         const dateAdded = /^\d{4}-\d{2}-\d{2}$/.test(rawDateAdded)
           ? rawDateAdded
@@ -106,6 +152,7 @@ function normalizeActivities(
         const alt = trimmedString(record.alt, 300);
         if (image) item.image = image;
         if (alt) item.alt = alt;
+        if (files.length > 0) item.files = files;
         items.push(item);
         totalItems++;
         if (totalItems > MAX_TOTAL_ITEMS) {

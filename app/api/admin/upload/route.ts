@@ -2,19 +2,38 @@ import { NextResponse } from "next/server";
 import {
   ACTIVITY_IMAGE_DIR,
   ACTIVITY_IMAGE_PUBLIC_PATH,
-  MAX_IMAGE_BYTES,
+  MAX_ACTIVITY_FILE_BYTES,
+  detectDocumentType,
   detectImageType,
   getRepoConfig,
   githubErrorMessage,
   githubFetch,
   isAuthorized,
   missingConfigMessage,
-  rawImageUrl,
+  rawActivityFileUrl,
+  sanitizeActivityFileName,
   sanitizeImageName,
 } from "@/lib/github";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const DOCUMENT_MIME: Record<string, string> = {
+  pdf: "application/pdf",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ppt: "application/vnd.ms-powerpoint",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  txt: "text/plain",
+  csv: "text/csv",
+  zip: "application/zip",
+  odt: "application/vnd.oasis.opendocument.text",
+  ods: "application/vnd.oasis.opendocument.spreadsheet",
+  odp: "application/vnd.oasis.opendocument.presentation",
+  rtf: "application/rtf",
+};
 
 export async function POST(request: Request) {
   const configError = missingConfigMessage();
@@ -34,29 +53,40 @@ export async function POST(request: Request) {
 
   const file = form.get("file");
   if (!(file instanceof File)) {
-    return NextResponse.json({ error: "No image file was included." }, { status: 400 });
+    return NextResponse.json({ error: "No file was included." }, { status: 400 });
   }
   if (file.size === 0) {
     return NextResponse.json({ error: "The file is empty." }, { status: 400 });
   }
-  if (file.size > MAX_IMAGE_BYTES) {
+  if (file.size > MAX_ACTIVITY_FILE_BYTES) {
     return NextResponse.json(
-      { error: "Image is too large. The maximum size is 4 MB." },
+      { error: "File is too large. The maximum size is 4 MB." },
       { status: 413 }
     );
   }
 
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const detectedType = detectImageType(bytes);
-  if (!detectedType) {
+  const detectedImage = detectImageType(bytes);
+  const detectedDocument = detectedImage
+    ? null
+    : detectDocumentType(bytes, file.name || "");
+  if (!detectedImage && !detectedDocument) {
     return NextResponse.json(
-      { error: "Unsupported file type. Use a PNG, JPG, WebP, or GIF image." },
+      {
+        error:
+          "Unsupported file type. Upload an image (PNG, JPG, WebP, GIF) or a document (PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, TXT, CSV, ZIP, ODT, ODS, ODP, RTF).",
+      },
       { status: 415 }
     );
   }
 
+  const kind = detectedImage ? "image" : "document";
+  const name = detectedImage
+    ? sanitizeImageName(file.name || "image", detectedImage)
+    : sanitizeActivityFileName(file.name || "file", detectedDocument as string);
+  const mime = detectedImage ?? DOCUMENT_MIME[detectedDocument as string] ?? "application/octet-stream";
+
   const { repo, branch, token } = getRepoConfig();
-  const name = sanitizeImageName(file.name || "image", detectedType);
   const repoPath = `${ACTIVITY_IMAGE_DIR}/${name}`;
   const contentsUrl = `/repos/${repo}/contents/${repoPath}`;
 
@@ -86,7 +116,7 @@ export async function POST(request: Request) {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      message: `${existingSha ? "Update" : "Add"} activity image: ${name}`,
+      message: `${existingSha ? "Update" : "Add"} activity file: ${name}`,
       content: Buffer.from(bytes).toString("base64"),
       branch,
       ...(existingSha ? { sha: existingSha } : {}),
@@ -95,7 +125,7 @@ export async function POST(request: Request) {
 
   if (!saved.ok) {
     return NextResponse.json(
-      { error: await githubErrorMessage(saved, "GitHub could not save the image.") },
+      { error: await githubErrorMessage(saved, "GitHub could not save the file.") },
       { status: 502 }
     );
   }
@@ -117,8 +147,11 @@ export async function POST(request: Request) {
   return NextResponse.json(
     {
       name,
+      kind,
+      mime,
+      size: bytes.length,
       path: `${ACTIVITY_IMAGE_PUBLIC_PATH}/${name}`,
-      url: rawImageUrl(repo, branch, name, newSha || undefined),
+      url: rawActivityFileUrl(repo, branch, name, newSha || undefined),
       replaced: Boolean(existingSha),
     },
     { status: 201 }

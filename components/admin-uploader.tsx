@@ -6,6 +6,7 @@ import type { ChangeEvent, DragEvent, FormEvent } from "react";
 
 type AdminImage = {
   name: string;
+  kind?: "image" | "document";
   path: string;
   url: string;
   sha: string;
@@ -29,6 +30,12 @@ function formatBytes(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function fileExtension(name: string) {
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0 || dot === name.length - 1) return "FILE";
+  return name.slice(dot + 1).toUpperCase();
+}
+
 export function AdminUploader() {
   const [password, setPassword] = useState("");
   const [unlocked, setUnlocked] = useState(false);
@@ -50,19 +57,20 @@ export function AdminUploader() {
         cache: "no-store",
       });
       const data = (await response.json().catch(() => ({}))) as {
+        files?: AdminImage[];
         images?: AdminImage[];
         error?: string;
       };
       if (!response.ok) {
-        throw new Error(data.error || "Could not load images.");
+        throw new Error(data.error || "Could not load files.");
       }
-      setImages(data.images ?? []);
+      setImages(data.files ?? data.images ?? []);
       setUnlocked(true);
       setError(null);
       return true;
     } catch (caught) {
       if (!silent) {
-        setError(caught instanceof Error ? caught.message : "Could not load images.");
+        setError(caught instanceof Error ? caught.message : "Could not load files.");
       }
       return false;
     }
@@ -248,7 +256,8 @@ export function AdminUploader() {
       <section className="max-w-md rounded-2xl border border-line bg-surface p-6 sm:p-8">
         <h2 className="text-lg font-semibold tracking-tight text-ink">Admin Access</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted">
-          Enter the admin password to upload images and manage existing ones.
+          Enter the admin password to upload images and documents, and manage
+          existing files.
         </p>
         <form onSubmit={handleUnlock} className="mt-6 space-y-4">
           <div>
@@ -292,7 +301,7 @@ export function AdminUploader() {
     <div className="space-y-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">
-          {images.length} {images.length === 1 ? "image" : "images"} in
+          {images.length} {images.length === 1 ? "file" : "files"} in
           <code className="ml-1 font-mono text-xs text-body">
             public/uploads/activities/
           </code>
@@ -329,7 +338,7 @@ export function AdminUploader() {
         onDrop={handleDrop}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
-        aria-label="Upload image files"
+        aria-label="Upload image or document files"
         className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-12 text-center transition-colors ${
           dragging
             ? "border-ink bg-ink/[0.04]"
@@ -339,7 +348,7 @@ export function AdminUploader() {
         <input
           ref={inputRef}
           type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
+          accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.zip,.odt,.ods,.odp,.rtf"
           multiple
           onChange={handlePick}
           onClick={(event) => event.stopPropagation()}
@@ -363,10 +372,11 @@ export function AdminUploader() {
           </svg>
         </span>
         <p className="mt-4 text-base font-medium tracking-tight text-ink">
-          {dragging ? "Drop images to upload" : "Drag and drop images here"}
+          {dragging ? "Drop files to upload" : "Drag and drop images or documents here"}
         </p>
         <p className="mt-1.5 text-sm text-muted">
-          or click to choose files. PNG, JPG, WebP, or GIF up to 4 MB each.
+          or click to choose files. PNG, JPG, WebP, GIF, PDF, Word, PowerPoint,
+          Excel, text, CSV, ZIP, or OpenDocument up to 4 MB each.
         </p>
         <p className="mt-3 font-mono text-[0.68rem] uppercase tracking-[0.08em] text-muted">
           Uploads commit to GitHub and go live after redeploy
@@ -423,7 +433,7 @@ export function AdminUploader() {
               id="uploaded-images-heading"
               className="mt-1.5 text-xl font-semibold tracking-tight text-ink sm:text-2xl"
             >
-              Uploaded Images
+              Uploaded Files
             </h2>
           </div>
         </div>
@@ -435,7 +445,7 @@ export function AdminUploader() {
               className="h-1.5 w-1.5 shrink-0 rounded-full bg-muted/40"
             />
             <p className="text-sm text-muted">
-              No images uploaded yet. Drag your first image above.
+              No files uploaded yet. Drag your first image or document above.
             </p>
           </div>
         ) : (
@@ -446,14 +456,22 @@ export function AdminUploader() {
                 className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface"
               >
                 <div className="relative aspect-[4/3] w-full overflow-hidden border-b border-line bg-paper">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={image.url}
-                    alt={image.name}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-full w-full object-cover"
-                  />
+                  {image.kind === "document" ? (
+                    <div className="flex h-full w-full items-center justify-center">
+                      <span className="rounded-full border border-line bg-surface px-3 py-1 font-mono text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-muted">
+                        {fileExtension(image.name)}
+                      </span>
+                    </div>
+                  ) : (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={image.url}
+                      alt={image.name}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover"
+                    />
+                  )}
                 </div>
                 <div className="flex flex-1 flex-col p-4">
                   <div className="flex items-start justify-between gap-2">
@@ -493,10 +511,10 @@ export function AdminUploader() {
 
       <section className="rounded-2xl border border-line bg-surface p-6 sm:p-7">
         <h2 className="text-base font-semibold tracking-tight text-ink">
-          How to use an uploaded image
+          How to use an uploaded file
         </h2>
         <ol className="mt-3 list-inside list-decimal space-y-2 text-sm leading-relaxed text-muted">
-          <li>Upload or pick an image from the library above.</li>
+          <li>Upload or pick an image or document from the library above.</li>
           <li>
             Open{" "}
             <Link
@@ -505,7 +523,8 @@ export function AdminUploader() {
             >
               Manage Activities
             </Link>{" "}
-            and attach it to a laboratory activity, quiz, or examination.
+            and attach it: images become the item image, documents appear as
+            file links on the activity.
           </li>
           <li>Save the item there. Viewers will see it shortly.</li>
         </ol>

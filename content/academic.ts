@@ -3,6 +3,7 @@ import activitiesData from "./activities.json";
 
 export type {
   ActivityCategoryKey,
+  ActivityFile,
   ActivityItem,
   PeriodActivities,
   PeriodSlug,

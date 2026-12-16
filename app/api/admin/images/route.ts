@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 import {
   ACTIVITY_IMAGE_DIR,
   ACTIVITY_IMAGE_PUBLIC_PATH,
+  activityFileKind,
   getRepoConfig,
   githubErrorMessage,
   githubFetch,
   isAuthorized,
-  isSafeImageName,
+  isSafeActivityFileName,
   missingConfigMessage,
-  rawImageUrl,
+  rawActivityFileUrl,
 } from "@/lib/github";
 
 export const runtime = "nodejs";
@@ -30,6 +31,10 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Incorrect admin password." }, { status: 401 });
   }
 
+  const requestedKind = new URL(request.url).searchParams.get("kind");
+  const kindFilter =
+    requestedKind === "image" || requestedKind === "document" ? requestedKind : null;
+
   const { repo, branch, token } = getRepoConfig();
   const response = await githubFetch(
     token,
@@ -37,7 +42,7 @@ export async function GET(request: Request) {
   );
   if (!response.ok) {
     return NextResponse.json(
-      { error: await githubErrorMessage(response, "Could not list images from GitHub.") },
+      { error: await githubErrorMessage(response, "Could not list files from GitHub.") },
       { status: 502 }
     );
   }
@@ -45,28 +50,30 @@ export async function GET(request: Request) {
   const payload: unknown = await response.json();
   const entries: GitHubContentEntry[] = Array.isArray(payload) ? (payload as GitHubContentEntry[]) : [];
 
-  const images = entries
+  const files = entries
     .filter(
       (entry) =>
         typeof entry === "object" &&
         entry !== null &&
         entry.type === "file" &&
         typeof entry.name === "string" &&
-        isSafeImageName(entry.name)
+        isSafeActivityFileName(entry.name)
     )
     .map((entry) => {
       const name = entry.name as string;
       const sha = typeof entry.sha === "string" ? entry.sha : "";
       return {
         name,
+        kind: activityFileKind(name),
         path: `${ACTIVITY_IMAGE_PUBLIC_PATH}/${name}`,
-        url: rawImageUrl(repo, branch, name, sha || undefined),
+        url: rawActivityFileUrl(repo, branch, name, sha || undefined),
         sha,
         size: typeof entry.size === "number" ? entry.size : 0,
       };
-    });
+    })
+    .filter((file) => !kindFilter || file.kind === kindFilter);
 
-  return NextResponse.json({ images });
+  return NextResponse.json({ files });
 }
 
 export async function DELETE(request: Request) {
@@ -79,8 +86,8 @@ export async function DELETE(request: Request) {
   }
 
   const name = new URL(request.url).searchParams.get("name") ?? "";
-  if (!isSafeImageName(name)) {
-    return NextResponse.json({ error: "Invalid image name." }, { status: 400 });
+  if (!isSafeActivityFileName(name)) {
+    return NextResponse.json({ error: "Invalid file name." }, { status: 400 });
   }
 
   const { repo, branch, token } = getRepoConfig();
@@ -92,13 +99,13 @@ export async function DELETE(request: Request) {
   );
   if (existing.status === 404) {
     return NextResponse.json(
-      { error: "That image no longer exists in the repository." },
+      { error: "That file no longer exists in the repository." },
       { status: 404 }
     );
   }
   if (!existing.ok) {
     return NextResponse.json(
-      { error: await githubErrorMessage(existing, "Could not find the image on GitHub.") },
+      { error: await githubErrorMessage(existing, "Could not find the file on GitHub.") },
       { status: 502 }
     );
   }
@@ -116,14 +123,14 @@ export async function DELETE(request: Request) {
     method: "DELETE",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      message: `Delete activity image: ${name}`,
+      message: `Delete activity file: ${name}`,
       sha: (existingData as { sha: string }).sha,
       branch,
     }),
   });
   if (!deleted.ok) {
     return NextResponse.json(
-      { error: await githubErrorMessage(deleted, "GitHub could not delete the image.") },
+      { error: await githubErrorMessage(deleted, "GitHub could not delete the file.") },
       { status: 502 }
     );
   }

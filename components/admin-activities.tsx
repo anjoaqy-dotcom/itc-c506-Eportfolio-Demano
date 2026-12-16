@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent, FormEvent } from "react";
+import type { ActivityFile } from "@/content/types";
 import { cn } from "@/lib/utils";
 import { formatAddedDate, todayIsoDate } from "@/lib/date";
 
@@ -14,12 +15,14 @@ type AdminActivity = {
   dateAdded?: string;
   image?: string;
   alt?: string;
+  files?: ActivityFile[];
 };
 
 type ActivitiesData = Record<TermKey, Record<CategoryKey, AdminActivity[]>>;
 
 type LibraryImage = {
   name: string;
+  kind?: "image" | "document";
   path: string;
   url: string;
   sha: string;
@@ -34,6 +37,7 @@ type EditorState = {
   dateAdded: string;
   image: string;
   alt: string;
+  files: ActivityFile[];
 };
 
 const STORAGE_KEY = "itc-admin-password";
@@ -145,13 +149,18 @@ export function AdminActivities() {
   const [term, setTerm] = useState<TermKey>("prelim");
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [library, setLibrary] = useState<LibraryImage[]>([]);
+  const [docLibrary, setDocLibrary] = useState<LibraryImage[]>([]);
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [docLibraryOpen, setDocLibraryOpen] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadingFile, setUploadingFile] = useState(false);
   const [editorDragging, setEditorDragging] = useState(false);
+  const [docDragging, setDocDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const editorFileRef = useRef<HTMLInputElement>(null);
+  const documentInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!notice) return;
@@ -161,19 +170,35 @@ export function AdminActivities() {
 
   const loadLibrary = useCallback(async (pw: string) => {
     try {
-      const response = await fetch("/api/admin/images", {
+      const response = await fetch("/api/admin/images?kind=image", {
         headers: { "x-admin-password": pw },
         cache: "no-store",
       });
       if (!response.ok) return;
       const payload = (await response.json().catch(() => ({}))) as {
-        images?: LibraryImage[];
+        files?: LibraryImage[];
       };
-      const list = Array.isArray(payload.images) ? payload.images : [];
+      const list = Array.isArray(payload.files) ? payload.files : [];
       setLibrary(list);
       setPreviewUrls(Object.fromEntries(list.map((image) => [image.path, image.url])));
     } catch {
       // The image library is optional while editing text.
+    }
+  }, []);
+
+  const loadDocumentLibrary = useCallback(async (pw: string) => {
+    try {
+      const response = await fetch("/api/admin/images?kind=document", {
+        headers: { "x-admin-password": pw },
+        cache: "no-store",
+      });
+      if (!response.ok) return;
+      const payload = (await response.json().catch(() => ({}))) as {
+        files?: LibraryImage[];
+      };
+      setDocLibrary(Array.isArray(payload.files) ? payload.files : []);
+    } catch {
+      // The document library is optional while editing text.
     }
   }, []);
 
@@ -212,10 +237,11 @@ export function AdminActivities() {
       if (ok) {
         window.sessionStorage.setItem(STORAGE_KEY, pw);
         void loadLibrary(pw);
+        void loadDocumentLibrary(pw);
       }
       return ok;
     },
-    [loadActivities, loadLibrary]
+    [loadActivities, loadLibrary, loadDocumentLibrary]
   );
 
   useEffect(() => {
@@ -245,8 +271,11 @@ export function AdminActivities() {
     setTerm("prelim");
     setEditor(null);
     setLibrary([]);
+    setDocLibrary([]);
     setPreviewUrls({});
     setLibraryOpen(false);
+    setDocLibraryOpen(false);
+    setDocDragging(false);
     setError(null);
     setNotice(null);
   };
@@ -254,7 +283,10 @@ export function AdminActivities() {
   const refresh = async () => {
     setRefreshing(true);
     const ok = await loadActivities(password);
-    if (ok) await loadLibrary(password);
+    if (ok) {
+      await loadLibrary(password);
+      await loadDocumentLibrary(password);
+    }
     setRefreshing(false);
   };
 
@@ -292,6 +324,7 @@ export function AdminActivities() {
   const openNew = (nextTerm: TermKey, category: CategoryKey) => {
     setError(null);
     setLibraryOpen(false);
+    setDocLibraryOpen(false);
     setEditor({
       term: nextTerm,
       category,
@@ -300,6 +333,7 @@ export function AdminActivities() {
       dateAdded: todayIsoDate(),
       image: "",
       alt: "",
+      files: [],
     });
   };
 
@@ -311,6 +345,7 @@ export function AdminActivities() {
   ) => {
     setError(null);
     setLibraryOpen(false);
+    setDocLibraryOpen(false);
     setEditor({
       term: nextTerm,
       category,
@@ -319,13 +354,18 @@ export function AdminActivities() {
       dateAdded: item.dateAdded ?? todayIsoDate(),
       image: item.image ?? "",
       alt: item.alt ?? "",
+      files: Array.isArray(item.files)
+        ? item.files.map((file) => ({ ...file }))
+        : [],
     });
   };
 
   const closeEditor = () => {
     setEditor(null);
     setLibraryOpen(false);
+    setDocLibraryOpen(false);
     setEditorDragging(false);
+    setDocDragging(false);
   };
 
   const saveEditor = async (event: FormEvent<HTMLFormElement>) => {
@@ -347,8 +387,14 @@ export function AdminActivities() {
     };
     const image = editor.image.trim();
     const alt = editor.alt.trim();
+    const files = editor.files.map((file) => ({
+      name: file.name,
+      path: file.path,
+      ...(file.url ? { url: file.url } : {}),
+    }));
     if (image) item.image = image;
     if (alt) item.alt = alt;
+    if (files.length > 0) item.files = files;
 
     const next = cloneData(data);
     if (editor.index === null) {
@@ -399,7 +445,7 @@ export function AdminActivities() {
     const file = Array.from(fileList)[0];
     if (!file) return;
     if (file.size > MAX_IMAGE_BYTES) {
-      setError("Image is too large. The maximum size is 4 MB.");
+      setError("File is too large. The maximum size is 4 MB.");
       return;
     }
     setUploadingImage(true);
@@ -413,6 +459,8 @@ export function AdminActivities() {
         body: form,
       });
       const payload = (await response.json().catch(() => ({}))) as {
+        name?: string;
+        kind?: string;
         path?: string;
         url?: string;
         error?: string;
@@ -423,6 +471,23 @@ export function AdminActivities() {
       if (payload.path) {
         const path = payload.path;
         const url = payload.url ?? "";
+        if (payload.kind === "document" && payload.name) {
+          const document: ActivityFile = {
+            name: payload.name,
+            path,
+            ...(url ? { url } : {}),
+          };
+          setEditor((current) => {
+            if (!current) return current;
+            if (current.files.some((entry) => entry.path === path)) {
+              return current;
+            }
+            return { ...current, files: [...current.files, document] };
+          });
+          setNotice("Document uploaded and attached. Save the item to publish it.");
+          void loadDocumentLibrary(password);
+          return;
+        }
         setPreviewUrls((current) => ({ ...current, [path]: url }));
         const fallbackAlt = file.name
           .replace(/\.[^.]+$/, "")
@@ -440,6 +505,98 @@ export function AdminActivities() {
       setError(caught instanceof Error ? caught.message : "Image upload failed.");
     } finally {
       setUploadingImage(false);
+    }
+  };
+
+  const uploadEditorDocuments = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+    setUploadingFile(true);
+    setError(null);
+    try {
+      const uploaded: ActivityFile[] = [];
+      let firstError: string | null = null;
+
+      for (const file of files) {
+        if (file.size > MAX_IMAGE_BYTES) {
+          firstError =
+            firstError ??
+            `"${file.name}" is too large. The maximum size is 4 MB.`;
+          continue;
+        }
+        const form = new FormData();
+        form.append("file", file);
+        try {
+          const response = await fetch("/api/admin/upload", {
+            method: "POST",
+            headers: { "x-admin-password": password },
+            body: form,
+          });
+          const payload = (await response.json().catch(() => ({}))) as {
+            name?: string;
+            kind?: string;
+            path?: string;
+            url?: string;
+            error?: string;
+          };
+          if (!response.ok) {
+            throw new Error(payload.error || `Could not upload "${file.name}".`);
+          }
+          if (payload.kind === "image" && payload.path) {
+            const imagePath = payload.path;
+            const imageUrl = payload.url ?? "";
+            setPreviewUrls((current) => ({ ...current, [imagePath]: imageUrl }));
+            const fallbackAlt = file.name
+              .replace(/\.[^.]+$/, "")
+              .replace(/[-_]+/g, " ")
+              .trim();
+            setEditor((current) =>
+              current
+                ? {
+                    ...current,
+                    image: imagePath,
+                    alt: current.alt || fallbackAlt,
+                  }
+                : current
+            );
+            setNotice("Image uploaded and set as the item image. Save the item to publish it.");
+            void loadLibrary(password);
+            continue;
+          }
+          if (payload.kind !== "document" || !payload.name || !payload.path) {
+            throw new Error(`"${file.name}" is not a supported file.`);
+          }
+          uploaded.push({
+            name: payload.name,
+            path: payload.path,
+            ...(payload.url ? { url: payload.url } : {}),
+          });
+        } catch (caught) {
+          firstError =
+            firstError ??
+            (caught instanceof Error
+              ? caught.message
+              : `Could not upload "${file.name}".`);
+        }
+      }
+
+      if (uploaded.length > 0) {
+        setEditor((current) => {
+          if (!current) return current;
+          const nextFiles = [...current.files];
+          for (const file of uploaded) {
+            if (!nextFiles.some((entry) => entry.path === file.path)) {
+              nextFiles.push(file);
+            }
+          }
+          return { ...current, files: nextFiles };
+        });
+        setNotice("Files uploaded. Save the item to publish them.");
+        void loadDocumentLibrary(password);
+      }
+      if (firstError) setError(firstError);
+    } finally {
+      setUploadingFile(false);
     }
   };
 
@@ -470,6 +627,33 @@ export function AdminActivities() {
     event.target.value = "";
   };
 
+  const handleDocumentDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDocDragging(false);
+    if (event.dataTransfer.files?.length) {
+      void uploadEditorDocuments(event.dataTransfer.files);
+    }
+  };
+
+  const handleDocumentDragOver = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDocDragging(true);
+  };
+
+  const handleDocumentDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const next = event.relatedTarget as Node | null;
+    if (next && event.currentTarget.contains(next)) return;
+    setDocDragging(false);
+  };
+
+  const handleDocumentPick = (event: ChangeEvent<HTMLInputElement>) => {
+    if (event.target.files?.length) {
+      void uploadEditorDocuments(event.target.files);
+    }
+    event.target.value = "";
+  };
+
   const chooseLibraryImage = (image: LibraryImage) => {
     const fallbackAlt = image.name
       .replace(/\.[^.]+$/, "")
@@ -481,6 +665,34 @@ export function AdminActivities() {
         : current
     );
     setLibraryOpen(false);
+  };
+
+  const attachLibraryFile = (file: LibraryImage) => {
+    setEditor((current) => {
+      if (!current) return current;
+      if (current.files.some((entry) => entry.path === file.path)) {
+        return current;
+      }
+      return {
+        ...current,
+        files: [
+          ...current.files,
+          { name: file.name, path: file.path, ...(file.url ? { url: file.url } : {}) },
+        ],
+      };
+    });
+    setDocLibraryOpen(false);
+  };
+
+  const removeAttachedFile = (path: string) => {
+    setEditor((current) =>
+      current
+        ? {
+            ...current,
+            files: current.files.filter((file) => file.path !== path),
+          }
+        : current
+    );
   };
 
   if (!unlocked) {
@@ -915,10 +1127,129 @@ export function AdminActivities() {
                     )}
                   </div>
 
+                  <div className="space-y-2.5">
+                    <span className={labelClass}>Documents (optional)</span>
+
+                    {editing.files.length > 0 && (
+                      <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+                        {editing.files.map((file) => (
+                          <li
+                            key={file.path}
+                            className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                          >
+                            <a
+                              href={file.url ?? file.path}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-w-0 truncate font-mono text-xs text-ink underline decoration-line underline-offset-4 transition-colors hover:decoration-ink"
+                            >
+                              {file.name}
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => removeAttachedFile(file.path)}
+                              className={cn(
+                                smallButtonClass,
+                                "text-muted hover:text-ink"
+                              )}
+                            >
+                              Remove
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => documentInputRef.current?.click()}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          documentInputRef.current?.click();
+                        }
+                      }}
+                      onDrop={handleDocumentDrop}
+                      onDragOver={handleDocumentDragOver}
+                      onDragLeave={handleDocumentDragLeave}
+                      aria-label="Upload documents for this item"
+                      className={cn(
+                        "flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-5 text-center text-sm transition-colors",
+                        docDragging
+                          ? "border-ink bg-ink/[0.04] text-ink"
+                          : "border-muted/40 bg-surface text-muted hover:border-ink/40"
+                      )}
+                    >
+                      <input
+                        ref={documentInputRef}
+                        type="file"
+                        accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.zip,.odt,.ods,.odp,.rtf"
+                        multiple
+                        onChange={handleDocumentPick}
+                        onClick={(event) => event.stopPropagation()}
+                        className="hidden"
+                      />
+                      <span>
+                        {uploadingFile
+                          ? "Uploading files..."
+                          : docDragging
+                            ? "Drop the files to upload"
+                            : "Drag documents here or click to upload"}
+                      </span>
+                      <span className="mt-1 text-xs text-muted">
+                        PDF, Word, PowerPoint, Excel, text, CSV, ZIP, or
+                        OpenDocument up to 4 MB each
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDocLibraryOpen((value) => !value)}
+                        className={smallButtonClass}
+                      >
+                        {docLibraryOpen ? "Hide file library" : "Attach from library"}
+                      </button>
+                      <span className="text-xs text-muted">
+                        Uploaded files commit to GitHub.
+                      </span>
+                    </div>
+
+                    {docLibraryOpen && (
+                      <div className="rounded-xl border border-line bg-surface p-3">
+                        {docLibrary.length === 0 ? (
+                          <p className="text-xs text-muted">
+                            No uploaded documents yet. Upload one above.
+                          </p>
+                        ) : (
+                          <ul className="divide-y divide-line">
+                            {docLibrary.map((file) => (
+                              <li key={file.name}>
+                                <button
+                                  type="button"
+                                  onClick={() => attachLibraryFile(file)}
+                                  className="flex w-full items-center justify-between gap-3 px-1 py-2 text-left font-mono text-xs text-ink transition-colors hover:text-muted"
+                                >
+                                  <span className="truncate">{file.name}</span>
+                                  <span className="shrink-0 text-[0.65rem] uppercase tracking-[0.08em] text-muted">
+                                    {editing.files.some((entry) => entry.path === file.path)
+                                      ? "Attached"
+                                      : "Attach"}
+                                  </span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
                   <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="submit"
-                      disabled={saving || uploadingImage}
+                      disabled={saving || uploadingImage || uploadingFile}
                       className="inline-flex h-10 items-center justify-center rounded-full bg-ink px-5 text-sm font-medium text-paper transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {saving ? "Saving..." : "Save & Publish"}
