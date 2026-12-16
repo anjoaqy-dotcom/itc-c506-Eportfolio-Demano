@@ -1,34 +1,8 @@
 import Link from "next/link";
-import type { AcademicPeriod, ActivityCategoryKey } from "@/content/academic";
+import type { AcademicPeriod } from "@/content/academic";
 import { periods } from "@/content/academic";
-import { ActivityCard } from "@/components/activity-card";
+import { LiveActivitySections } from "@/components/live-activity-sections";
 import { EmptyState } from "@/components/empty-state";
-
-const categoryMeta: Array<{
-  key: ActivityCategoryKey;
-  number: string;
-  title: string;
-  description: string;
-}> = [
-  {
-    key: "labs",
-    number: "01",
-    title: "Laboratory Activities",
-    description: "Hands-on activities and exercises completed during laboratory sessions.",
-  },
-  {
-    key: "assignments",
-    number: "02",
-    title: "Quizzes",
-    description: "Short assessments and graded quizzes completed during the period.",
-  },
-  {
-    key: "projects",
-    number: "03",
-    title: "Examination",
-    description: "Period examinations and other major assessments.",
-  },
-];
 
 export function AcademicPeriodView({ period }: { period: AcademicPeriod }) {
   const currentIndex = periods.findIndex((item) => item.slug === period.slug);
@@ -63,44 +37,14 @@ export function AcademicPeriodView({ period }: { period: AcademicPeriod }) {
 
       <div className="mx-auto w-full max-w-5xl px-6 py-16 sm:py-20">
         <div className="space-y-16 sm:space-y-20">
-          {categoryMeta.map((category) => {
-            const items = period[category.key];
-            const headingId = `${period.slug}-${category.key}`;
-
-            return (
-              <section key={category.key} aria-labelledby={headingId}>
-                <div className="flex flex-col gap-3 border-b border-line pb-5 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-                  <div>
-                    <p className="font-mono text-xs font-medium uppercase tracking-[0.1em] text-muted">
-                      {category.number}
-                    </p>
-                    <h2
-                      id={headingId}
-                      className="mt-2 text-xl font-semibold tracking-tight text-ink sm:text-2xl"
-                    >
-                      {category.title}
-                    </h2>
-                    <p className="mt-1.5 text-sm text-muted">{category.description}</p>
-                  </div>
-                  <span className="shrink-0 font-mono text-[0.68rem] font-medium uppercase tracking-[0.08em] text-muted">
-                    {items.length} {items.length === 1 ? "item" : "items"}
-                  </span>
-                </div>
-
-                <div className="mt-6">
-                  {items.length > 0 ? (
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      {items.map((item) => (
-                        <ActivityCard key={item.title} item={item} label={category.title} />
-                      ))}
-                    </div>
-                  ) : (
-                    <EmptyState />
-                  )}
-                </div>
-              </section>
-            );
-          })}
+          <LiveActivitySections
+            slug={period.slug}
+            initialActivities={{
+              labs: period.labs,
+              assignments: period.assignments,
+              projects: period.projects,
+            }}
+          />
 
           {period.reflection && (
             <section aria-labelledby={`${period.slug}-reflection`}>

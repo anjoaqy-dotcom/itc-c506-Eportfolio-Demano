@@ -1,7 +1,5 @@
 import type { PeriodActivities, PeriodSlug } from "./types";
-import { prelimActivities } from "./prelim";
-import { midtermActivities } from "./midterm";
-import { finalsActivities } from "./finals";
+import activitiesData from "./activities.json";
 
 export type {
   ActivityCategoryKey,
@@ -9,6 +7,8 @@ export type {
   PeriodActivities,
   PeriodSlug,
 } from "./types";
+
+const activitiesByPeriod: Record<PeriodSlug, PeriodActivities> = activitiesData;
 
 export type AcademicPeriod = PeriodActivities & {
   slug: PeriodSlug;
@@ -35,7 +35,7 @@ export const academicPeriods: Record<PeriodSlug, AcademicPeriod> = {
       "The prelim period introduces the foundations of ITC C506 – Predictive Modelling. This section collects my laboratory activities, quizzes, and examination from the start of the semester.",
       "As the period progresses, completed activities will be added here with short descriptions and reflections on what I learned from each one.",
     ],
-    ...prelimActivities,
+    ...activitiesByPeriod.prelim,
   },
   midterm: {
     slug: "midterm",
@@ -48,7 +48,7 @@ export const academicPeriods: Record<PeriodSlug, AcademicPeriod> = {
       "The midterm period builds on the fundamentals from the prelim and moves toward more hands-on work with predictive techniques, tools, and datasets. This section collects my laboratory activities, quizzes, and examination from the period.",
       "Completed activities will be posted here as they are finished throughout the semester.",
     ],
-    ...midtermActivities,
+    ...activitiesByPeriod.midterm,
   },
   finals: {
     slug: "finals",
@@ -61,7 +61,7 @@ export const academicPeriods: Record<PeriodSlug, AcademicPeriod> = {
       "The finals period brings together everything learned throughout ITC C506 – Predictive Modelling. This section collects my laboratory activities, quizzes, final examination, and accomplishments from the last part of the semester.",
       "Once the period is complete, this page will also include my overall reflection on the course and the growth I experienced as a student.",
     ],
-    ...finalsActivities,
+    ...activitiesByPeriod.finals,
     reflection: {
       title: "Overall Course Reflection",
       paragraphs: [],

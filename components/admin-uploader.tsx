@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent, FormEvent } from "react";
 
@@ -341,6 +342,7 @@ export function AdminUploader() {
           accept="image/png,image/jpeg,image/webp,image/gif"
           multiple
           onChange={handlePick}
+          onClick={(event) => event.stopPropagation()}
           className="hidden"
         />
         <span
@@ -494,19 +496,18 @@ export function AdminUploader() {
           How to use an uploaded image
         </h2>
         <ol className="mt-3 list-inside list-decimal space-y-2 text-sm leading-relaxed text-muted">
-          <li>Copy the image path from the library above.</li>
+          <li>Upload or pick an image from the library above.</li>
           <li>
-            Paste it as the{" "}
-            <code className="font-mono text-xs text-body">image</code> value for an
-            activity in{" "}
-            <code className="font-mono text-xs text-body">content/prelim.ts</code>,{" "}
-            <code className="font-mono text-xs text-body">content/midterm.ts</code>, or{" "}
-            <code className="font-mono text-xs text-body">content/finals.ts</code>.
+            Open{" "}
+            <Link
+              href="/admin/activities"
+              className="text-ink underline decoration-line underline-offset-4 transition-colors hover:decoration-ink"
+            >
+              Manage Activities
+            </Link>{" "}
+            and attach it to a laboratory activity, quiz, or examination.
           </li>
-          <li>
-            Commit and push your content change so the activity shows the new image on
-            the live site.
-          </li>
+          <li>Save the item there. Viewers will see it shortly.</li>
         </ol>
       </section>
     </div>
